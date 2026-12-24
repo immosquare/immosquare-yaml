@@ -1,3 +1,4 @@
+require "tempfile"
 require "spec_helper"
 require "immosquare-yaml"
 require "yaml"
@@ -388,6 +389,37 @@ describe("ImmosquareYaml — edge cases") do
       expect(hash["fr"]["prices"]["usd"]).to(eq("$1,234.56"))
       expect(hash["fr"]["prices"]["range"]).to(eq("De 100 € à 1 000 €"))
       expect(hash["fr"]["prices"]["discount"]).to(eq("-15 %"))
+    end
+  end
+
+  ##============================================================##
+  ## Un clean ne doit jamais changer une donnée : ces formes étaient
+  ## réécrites en une valeur différente ou en YAML illisible.
+  ##============================================================##
+  describe("lossless round-trip") do
+    [
+      {"a" => {}, "b" => {"c" => {}}},
+      {"null" => "1", "~" => "2", "" => "3"},
+      {"a: b" => "1", "*a" => "2", "# c" => "3", "d:" => "4"},
+      {"007" => "a", "1.10" => "b"},
+      {"a" => "  indented\nnot indented"},
+      {"a" => "\n  indented after a blank line\nend"}
+    ].each do |data|
+      it("reloads #{data.inspect} unchanged") do
+        Tempfile.create(["round_trip", ".yml"]) do |file|
+          file.write(ImmosquareYaml.dump(data))
+          file.flush
+          expect(ImmosquareYaml.parse(file.path, :sort => false)).to(eq(data))
+        end
+      end
+    end
+
+    it("keeps unquoted keys that look like numbers or null") do
+      Tempfile.create(["raw_keys", ".yml"]) do |file|
+        file.write("007: a\n1.10: b\nnull: c\n")
+        file.flush
+        expect(ImmosquareYaml.parse(file.path)).to(eq("007" => "a", "1.10" => "b", "null" => "c"))
+      end
     end
   end
 

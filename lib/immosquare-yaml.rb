@@ -127,13 +127,13 @@ module ImmosquareYaml
           if value.include?(NEWLINE) || value.include?('\n')
             ##============================================================##
             ## Bloc littéral. On ajoute "-" si la valeur ne se termine
-            ## pas par un newline (chomp). Indent indicator si la valeur
-            ## a des leading spaces sur ses lignes.
+            ## pas par un newline (chomp). Indicateur d'indentation si la
+            ## première ligne non vide commence par une espace : sans lui,
+            ## YAML prendrait ces espaces pour l'indentation du bloc.
             ##============================================================##
-            line        += "#{SPACE}|"
-            indent_level = value[/\A */].size
-            line        += (indent_level + INDENT_SIZE).to_s if indent_level > 0
-            line        += "-" if !value.end_with?(NEWLINE)
+            line += "#{SPACE}|"
+            line += INDENT_SIZE.to_s if value.match?(/\A\n* /)
+            line += "-" if !value.end_with?(NEWLINE)
             lines << line
 
             ##============================================================##
@@ -150,8 +150,12 @@ module ImmosquareYaml
             lines << line
           end
         when Hash
-          lines << line
-          render_hash(value, lines, indent + INDENT_SIZE)
+          if value.empty?
+            lines << "#{line} {}"
+          else
+            lines << line
+            render_hash(value, lines, indent + INDENT_SIZE)
+          end
         when Array
           formated_value = Psych.dump(value)
           if formated_value == "--- []\n"
@@ -194,9 +198,12 @@ module ImmosquareYaml
           ##============================================================##
           ## Toujours convertir les clés en String. Cela évite les
           ## hashs aux types mixtes (Integer/String) qui cassent le tri
-          ## et déstabilisent les fichiers de traduction.
+          ## et déstabilisent les fichiers de traduction. On lit le texte
+          ## brut de la clé : typée, "007" deviendrait "7", "1.10"
+          ## deviendrait "1.1" et "null" une clé vide.
           ##============================================================##
-          key    = node_to_value(key_node, anchors).to_s
+          key    = node_to_value(key_node, anchors)
+          key    = key_node.is_a?(Psych::Nodes::Scalar) ? key_node.value : key.to_s
           h[key] = node_to_value(val_node, anchors)
         end
         anchors[node.anchor] = h if node.anchor
@@ -236,7 +243,7 @@ module ImmosquareYaml
       ##============================================================##
       ## Style PLAIN : on type prudemment.
       ##============================================================##
-      return nil if raw == NOTHING || ["~", "null", "Null", "NULL"].include?(raw)
+      return nil if raw == NOTHING || NULL_VALUES.include?(raw)
       return raw if RESERVED_KEYS.include?(raw)
       return raw.to_i if raw.match?(/\A-?\d+\z/)
       return raw.to_f if raw.match?(/\A-?\d+\.\d+\z/)
@@ -257,13 +264,32 @@ module ImmosquareYaml
     ##============================================================##
     ## clean_key : prépare une clé pour le dump.
     ## - retire les quotes englobantes éventuelles
-    ## - re-quote si la clé est un mot réservé YAML 1.1 ou un entier
+    ## - re-quote si la clé est un mot réservé YAML 1.1 ou un entier,
+    ##   ou si elle serait mal relue sans guillemets
     ##============================================================##
     def clean_key(key)
       key    = strip_wrapping_quotes(key.to_s)
       is_int = key.match?(/\A[-+]?\d+\z/)
-      key    = "\"#{key}\"" if RESERVED_KEYS.include?(key) || is_int
-      key
+      return "\"#{key}\"" if RESERVED_KEYS.include?(key) || is_int
+
+      plain_key?(key) ? key : yaml_double_quote(key)
+    end
+
+    ##============================================================##
+    ## Vrai si la clé, écrite sans guillemets, est relue à l'identique.
+    ## Le motif évite d'interroger Psych pour les clés courantes.
+    ##============================================================##
+    def plain_key?(key)
+      return true if key.match?(/\A[[:alpha:]_][[:alnum:]_.-]*\z/) && !NULL_VALUES.include?(key)
+
+      document = Psych.parse("#{key}: x")
+      return false if !document
+
+      node = document.root
+      node.is_a?(Psych::Nodes::Mapping) && node.children.size == 2 && node.children.first.is_a?(Psych::Nodes::Scalar) &&
+        node.children.first.value == key && node.children.last.value == "x" && !NULL_VALUES.include?(key)
+    rescue Psych::SyntaxError
+      false
     end
 
     ##============================================================##
