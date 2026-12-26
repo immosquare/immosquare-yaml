@@ -1,6 +1,6 @@
 ---
 created_at: "2023-09-21"
-updated_at: "2026-09-30"
+updated_at: "2026-12-26"
 locale: en
 tags:
   - app:immosquare-yaml
@@ -107,7 +107,7 @@ en:
 
 Strings are emitted plain whenever YAML allows it. A value is quoted when plain style would be ambiguous, or when [Psych](https://github.com/ruby/psych) would not read the plain scalar back as a String.
 
-Ambiguous plain text contains `: ` or ` #`, has leading or trailing whitespace, starts with a YAML special character, ends with `:`, or matches a reserved word. The second trigger is Psych's own implicit typing: a string such as `36`, `3.14`, `null` or `02:14` is quoted, because an unquoted reload turns it into an Integer, a Float, `nil` or a sexagesimal number. A neighbouring string that Psych still reads as text, such as `· 02:14`, stays plain.
+Ambiguous plain text is empty, contains `: ` or ` #`, has leading or trailing whitespace, starts with a YAML special character, ends with `:`, or matches a reserved word. The second trigger is Psych's own implicit typing: a string such as `36`, `3.14`, `null` or `02:14` is quoted, because an unquoted reload turns it into an Integer, a Float, `nil` or a sexagesimal number. A neighbouring string that Psych still reads as text, such as `· 02:14`, stays plain.
 
 When quoting is required, double-quoted is used by default. Single-quoted is used only when the value contains `"` or `\` (and no `\t`, which can only be encoded in double-quoted form).
 
@@ -322,14 +322,15 @@ ImmosquareYaml.delete_paths("config/locales/fr.yml", "fr.app.foo", :sort => fals
 
 `ImmosquareYaml.parse` calls `Psych.parse_file` to get a YAML AST, then walks it:
 
-- `Psych::Nodes::Mapping` → Ruby `Hash` (keys always cast to `String`)
+- `Psych::Nodes::Mapping` → Ruby `Hash` (keys are always `String`, read from their raw text: `007` stays `"007"` and `null` stays `"null"`)
 - `Psych::Nodes::Sequence` → Ruby `Array`
 - `Psych::Nodes::Scalar` → `String`, `Integer`, `Float` or `nil`, with the Norway exception applied at the leaf
 
 `ImmosquareYaml.dump` walks the resulting hash and writes YAML manually:
 
-- Reserved or numeric keys are wrapped in double quotes
-- Strings containing `\n` are emitted as `|` or `|-` blocks
+- Reserved or numeric keys are wrapped in double quotes, and so is any other key that Psych would not read back unchanged, such as `null` or a key containing `: `
+- Strings containing `\n` are emitted as `|` or `|-` blocks, with an indentation indicator (`|2`, `|2-`) when the text starts with a space
+- Empty hashes are written `{}`
 - Strings that would be ambiguous in plain form, or that Psych would implicitly type (an integer, a float, `null`, a time), are double-quoted by default; values containing `"` or `\` (and no `\t`) are single-quoted instead, with `'` doubled
 - Arrays are delegated to `Psych.dump` and re-indented to match the surrounding block
 
@@ -356,7 +357,7 @@ The test suite lives in `spec/`. Run it with:
 bundle exec rspec
 ```
 
-Edge-case fixtures live in `spec/fixtures/edge_cases.fr.yml` and exercise: the Norway problem, numeric keys, deep nesting, Rails interpolation, pluralization, inline HTML, emojis, typographic quote normalization, folded scalars, literal blocks, lists, special leading characters, quoting triggers, null values, formatted prices, and various key naming conventions.
+Edge-case fixtures live in `spec/fixtures/edge_cases.fr.yml` and exercise: the Norway problem, numeric keys, deep nesting, Rails interpolation, pluralization, inline HTML, emojis, typographic quotes, folded scalars, literal blocks, lists, special leading characters, quoting triggers, null values, formatted prices, and various key naming conventions.
 
 **Coverage**
 

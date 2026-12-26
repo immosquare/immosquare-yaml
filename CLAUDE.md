@@ -13,7 +13,7 @@ parse(file)
 dump(hash)
   └─ recursive render       # Hash → YAML String
        ├─ nil       → " null"
-       ├─ Hash      → indented recursion
+       ├─ Hash      → indented recursion, `{}` when empty
        ├─ Array     → delegated to Psych.dump then re-indented
        └─ String    → format_scalar_value
             ├─ contains \n           → literal block | or |-
@@ -91,15 +91,16 @@ Globs are NOT expanded — callers expand them upstream (e.g. `Dir.glob`). Mixin
 - **Keys**:
   - Numeric (`1`, `2`, `10`) → quoted `"1":`
   - YAML 1.1 reserved words (`yes`, `no`, etc.) → quoted `"yes":`
+  - Any other key Psych would not read back unchanged (`null`, a key containing `: `) → double-quoted
   - Otherwise plain
 - **Scalar values**:
-  - String containing `\n` → literal block `|` or `|-`
+  - String containing `\n` → literal block `|` or `|-`, with an indentation indicator (`|2`) when the text starts with a space
   - String with a quoting trigger (`: `, ` #`, YAML-special start, trailing `:`, edge whitespace, reserved word, or a plain scalar Psych would implicitly type — integer, float, `null`, time) → quoted
   - Style choice: **double-quoted by default**; single-quoted only if the value contains `"` or `\` (and no `\t`, which can only be encoded in double-quoted form)
   - Otherwise plain
 - **`nil`** → literal `null`
 - **`Array`** → delegated to `Psych.dump` then re-indented
-- **Typographic quotes** (`’`, `‘`, `“`, `”`) → normalized to `'` / `"` on dump
+- **Typographic quotes** (`’`, `‘`, `“`, `”`) → preserved as is: they are translation content, never normalized
 
 ## Tests
 
@@ -107,10 +108,8 @@ Globs are NOT expanded — callers expand them upstream (e.g. `Dir.glob`). Mixin
 bundle exec rspec
 ```
 
-Suite: 104 tests across 4 spec files.
-
 - `spec/immosquare-yaml_spec.rb` — tests of the public API (parse/clean/dump) against `sample.en.yml` + `edge_cases.fr.yml`
-- `spec/immosquare-yaml_edge_cases_spec.rb` — 53 examples across 16 edge-case categories (Norway, numeric keys, deep nesting, interpolations, pluralization, HTML, emojis, typographic quotes, folded scalars, literal blocks, lists, special characters, quoting, null, currencies, naming) + a global-pipeline sanity check
+- `spec/immosquare-yaml_edge_cases_spec.rb` — edge-case categories (Norway, numeric keys, deep nesting, interpolations, pluralization, HTML, emojis, typographic quotes, folded scalars, literal blocks, lists, special characters, quoting, null, currencies, naming) + a global-pipeline sanity check
 - `spec/immosquare-yaml_flatten_keys_spec.rb` — `flatten_keys` (Hash / file / Array<String>, with_values, with_file, reserved & numeric quoting, empty Hash skip) and `parse_path` (split + unquote, symmetric round-trip with `Hash#dig`)
 - `spec/immosquare-yaml_delete_paths_spec.rb` — `delete_paths` (single/array, deleted vs not_found report, empty-parent pruning, reserved & numeric segments, separate output path, missing file, empty file, format preservation)
 
