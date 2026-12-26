@@ -1,3 +1,14 @@
+## [1.0.6] - 2026-12-26
+
+### Fixed
+- `parse`: keys keep the text written in the file. `007` became `7`, `1.10` became `1.1` and `null` became an empty key
+- `dump`: a key that would be read back differently without quotes is now quoted
+- `dump`: an empty hash is written `{}` instead of an empty value, which was read back as `nil`
+- `dump`: a multi-line text whose first line is indented keeps its indentation when read back
+
+### Removed
+- internal `SharedMethods` helpers `deep_transform_values` and `CUSTOM_SEPARATOR`, no longer used
+
 ## [1.0.5] - 2026-10-27
 
 ### Fixed
