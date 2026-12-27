@@ -37,16 +37,16 @@ Requires Ruby >= 3.2.6. The only runtime dependency is [immosquare-extensions](h
 
 The table below lists every public method of `ImmosquareYaml`, what it returns, and what it is used for.
 
-| Method                                                 | Returns          | Purpose                                                                                  |
-| ------------------------------------------------------ | ---------------- | ---------------------------------------------------------------------------------------- |
-| `ImmosquareYaml.parse(path, sort: true)`               | `Hash`           | Parse a YAML file into a Ruby hash. Sorted by key by default.                            |
-| `ImmosquareYaml.clean(path, sort: true, output: path)` | `Boolean`        | Parse, sort, re-emit. Overwrites the file by default; pass `:output` to write elsewhere. |
-| `ImmosquareYaml.dump(hash)`                            | `String`         | Serialize a Ruby hash to a YAML string with the same formatting rules as `clean`.        |
-| `ImmosquareYaml.flatten_keys(input, **options)`        | `Array`          | Flatten a hash or YAML file path(s) into dot-separated paths.                            |
-| `ImmosquareYaml.parse_path(dot_path)`                  | `Array<String>`  | Inverse of `flatten_keys` segment quoting — produces an array usable with `Hash#dig`.    |
-| `ImmosquareYaml.delete_paths(path, paths, **options)`  | `Hash` / `false` | Remove one or more dot-paths from a YAML file, prune empty parents, rewrite via `dump`.  |
+| Method                                                 | Returns          | Purpose                                                                                                                   |
+| ------------------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `ImmosquareYaml.parse(path, sort: true)`               | `Hash`           | Parse a YAML file into a Ruby hash. Sorted by key by default.                                                             |
+| `ImmosquareYaml.clean(path, sort: true, output: path)` | `Boolean`        | Parse, sort, re-emit. Overwrites the file by default; pass `:output` to write elsewhere.                                  |
+| `ImmosquareYaml.dump(hash)`                            | `String`         | Serialize a Ruby hash to a YAML string with the same quoting and block rules as `clean`. Keys keep the order of the hash. |
+| `ImmosquareYaml.flatten_keys(input, **options)`        | `Array`          | Flatten a hash or YAML file path(s) into dot-separated paths.                                                             |
+| `ImmosquareYaml.parse_path(dot_path)`                  | `Array<String>`  | Inverse of `flatten_keys` segment quoting — produces an array usable with `Hash#dig`.                                     |
+| `ImmosquareYaml.delete_paths(path, paths, **options)`  | `Hash` / `false` | Remove one or more dot-paths from a YAML file, prune empty parents, rewrite via `dump`.                                   |
 
-`parse`, `clean` and `dump` preserve the five guarantees described in "What ImmosquareYaml guarantees". `flatten_keys`, `parse_path` and `delete_paths` are flat-path utilities built on top of `parse` and inherit them transitively.
+`parse`, `clean` and `dump` preserve the five guarantees described in "What ImmosquareYaml guarantees", except that `dump` never sorts: sort the hash first, or use `clean`. `flatten_keys`, `parse_path` and `delete_paths` are flat-path utilities built on top of `parse` and inherit them transitively.
 
 ---
 
@@ -149,7 +149,7 @@ hash = ImmosquareYaml.parse("config/locales/en.yml")
 hash = ImmosquareYaml.parse("config/locales/en.yml", :sort => false)
 ```
 
-`ImmosquareYaml.parse` returns `false` if the file does not exist or cannot be parsed. It returns `{}` for empty files.
+`ImmosquareYaml.parse` returns `false` if the file does not exist or cannot be parsed; in the second case, the error message and its backtrace are printed on stdout, as `clean` and `delete_paths` do. It returns `{}` for empty files.
 
 **Clean**
 
@@ -193,7 +193,7 @@ File.write("config/locales/en.yml", yaml)
 - a single file path (`String`)
 - an `Array<String>` of file paths
 
-Globs are not expanded — pass `Dir.glob(...)` upstream if you need that. Mixing a `Hash` with file paths in the same call is not supported.
+A file that is missing, empty or cannot be parsed adds no path and raises nothing. Globs are not expanded — pass `Dir.glob(...)` upstream if you need that. Mixing a `Hash` with file paths in the same call is not supported.
 
 Reserved YAML 1.1 segments (`yes`, `no`, `true`, `false`, `on`, `off`, ...) and purely numeric segments (`"42"`) are wrapped in double quotes inside the resulting paths so they can be re-fed to `I18n.t` or written back to YAML without ambiguity. Empty nested hashes are skipped (no path emitted).
 
@@ -341,7 +341,7 @@ ImmosquareYaml.delete_paths("config/locales/fr.yml", "fr.app.foo", :sort => fals
 ## What ImmosquareYaml does NOT do
 
 - ImmosquareYaml does not preserve YAML comments. Psych drops them at parse time, and so does this gem.
-- ImmosquareYaml does not preserve YAML anchors (`&foo` / `*foo`) as anchors — they are resolved into duplicated values during parse. This is fine for translation files, which never use anchors in practice.
+- ImmosquareYaml does not preserve YAML anchors (`&foo` / `*foo`) as anchors — an alias is resolved into a copy of its value during parse. A merge key is not merged: `<<: *base` stays a key named `<<` holding that copy. This is fine for translation files, which never use anchors in practice.
 - ImmosquareYaml does not handle multi-document streams (`---` separators with multiple docs). Only the first document is read.
 - ImmosquareYaml is not designed for arbitrary YAML — it is tuned for Rails translation files. If your file has Ruby objects, custom tags, or complex anchors, use Psych directly.
 
